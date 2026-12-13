@@ -1,6 +1,6 @@
 ---
 title: "About"
-date: 2026-12-12
+date: 2026-12-13
 layout: "about"
 url: "/about/"
 summary: "about"
