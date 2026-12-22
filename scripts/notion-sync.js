@@ -26,6 +26,25 @@ function getSectionDir(category) {
   return CATEGORY_MAP[category] || "posts";
 }
 
+// Notion이 주는 이미지 주소는 곧 만료되므로 static 아래에 내려받아 경로를 바꾼다
+async function localizeImages(markdown, slug) {
+  const dir = path.join(__dirname, "../static/images", slug);
+  fs.rmSync(dir, { recursive: true, force: true });
+  const pattern = /!\[([^\]]*)\]\((https:\/\/[^)\s]*(?:amazonaws\.com|notion-static\.com|notion\.so)[^)\s]*)\)/g;
+  let result = markdown;
+  let index = 0;
+  for (const [whole, alt, url] of markdown.matchAll(pattern)) {
+    index += 1;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Image download failed (${response.status}): ${slug} #${index}`);
+    const name = `${index}${path.extname(new URL(url).pathname).toLowerCase() || ".png"}`;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), Buffer.from(await response.arrayBuffer()));
+    result = result.replace(whole, () => `![${alt}](/images/${encodeURIComponent(slug)}/${name})`);
+  }
+  return result;
+}
+
 // Notion DB에서 Published 포스트 전체 조회 (페이지네이션 처리)
 async function fetchAllPublishedPages() {
   const pages = [];
@@ -110,7 +129,8 @@ async function syncPosts() {
     lines.push(`---`);
     lines.push(``);
 
-    const content = lines.join("\n") + "\n" + mdString.parent;
+    const body = await localizeImages(mdString.parent || "", slug);
+    const content = lines.join("\n") + "\n" + body;
     const filename = `${slug}.md`;
     const filepath = path.join(outputDir, filename);
 
@@ -187,4 +207,7 @@ async function main() {
   await syncAboutPage();
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
